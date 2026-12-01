@@ -67,6 +67,7 @@ if ($payload === false) $payload = '[]';
 page('Shop Dashboard');
 ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 #reportWrapper{font-family:Arial,sans-serif;background:#f3f4f6;padding:15px;color:#111827;border-radius:10px}
 #reportWrapper .header-box{background:#e5e7eb;padding:15px;border-radius:10px;text-align:center;margin-bottom:15px}
@@ -137,7 +138,20 @@ function renderSortedTable(){
  html+='</tbody></table></div>';box.innerHTML=html;
 }
 async function downloadPDF(){if(!document.getElementById('reportTable')){alert('पहले डेटा लोड होने दें।');return}if(document.fonts&&document.fonts.ready)await document.fonts.ready;await new Promise(r=>setTimeout(r,250));document.body.classList.add('pdf-export-mode');try{const opt={margin:[0.3,0.3,0.3,0.3],filename:`report_${shopNumber}.pdf`,image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,scrollY:0},jsPDF:{unit:'in',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.header-box']}};await html2pdf().set(opt).from(document.getElementById('reportWrapper')).save()}catch(e){console.error(e);alert('PDF बनाने में समस्या आई।')}finally{document.body.classList.remove('pdf-export-mode')}}
-function downloadExcel(){const table=document.getElementById('reportTable');if(!table){alert('पहले डेटा लोड होने दें।');return}const html='<html><head><meta charset="UTF-8"></head><body>'+table.outerHTML+'</body></html>';const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`report_${shopNumber}.xls`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
+function downloadExcel(){
+ const table=document.getElementById('reportTable');
+ if(!table){alert('पहले डेटा लोड होने दें।');return}
+ if(typeof XLSX==='undefined'){alert('Excel XLSX लाइब्रेरी लोड नहीं हुई। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।');return}
+ try{
+  // सभी सेल को text रखें ताकि लंबे राशन कार्ड नंबर और हिंदी अक्षर सुरक्षित रहें।
+  const rows=Array.from(table.rows).map(tr=>Array.from(tr.cells).map(td=>String(td.innerText??'').trim()));
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=rows[0].map((_,i)=>({wch:Math.min(32,Math.max(12,...rows.map(r=>(r[i]||'').length+2)))}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Shop Report');
+  XLSX.writeFile(wb,`report_${shopNumber}.xlsx`,{bookType:'xlsx',compression:true});
+ }catch(e){console.error(e);alert('XLSX Excel फाइल बनाने में समस्या आई।')}
+}
 <?php if ($dataError === ''): ?>renderSortedTable();<?php endif; ?>
 </script>
 <?php endpage(); ?>
