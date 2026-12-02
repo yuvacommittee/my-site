@@ -69,15 +69,15 @@ exports.handler = async (event) => {
 
     // Temporary diagnostics: never log secrets, cookies, request bodies, or full HTML.
     if (!isJson) {
-      const titleMatch = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);
+      const titleMatch = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const title = titleMatch
-        ? titleMatch[1].replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim().slice(0, 120)
+        ? titleMatch[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
         : '(no HTML title found)';
       const htmlStart = body
-        .replace(/<script[\\s\\S]*?<\\/script>/gi, '[script removed]')
-        .replace(/<style[\\s\\S]*?<\\/style>/gi, '[style removed]')
+        .replace(/<script[\s\S]*?<\/script>/gi, '[script removed]')
+        .replace(/<style[\s\S]*?<\/style>/gi, '[style removed]')
         .replace(/<[^>]*>/g, ' ')
-        .replace(/\\s+/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 180);
 
@@ -112,12 +112,12 @@ exports.handler = async (event) => {
     if (rawCookies.length) {
       const cookies = rawCookies.map((cookieValue) => {
         let c = cookieValue
-          .replace(/;\\s*Domain=[^;]+/ig, '')
-          .replace(/;\\s*Path=[^;]+/ig, '; Path=/')
-          .replace(/;\\s*SameSite=[^;]+/ig, '; SameSite=Lax');
-        if (!/;\\s*Path=/i.test(c)) c += '; Path=/';
-        if (!/;\\s*Secure/i.test(c)) c += '; Secure';
-        if (!/;\\s*HttpOnly/i.test(c)) c += '; HttpOnly';
+          .replace(/;\s*Domain=[^;]+/ig, '')
+          .replace(/;\s*Path=[^;]+/ig, '; Path=/')
+          .replace(/;\s*SameSite=[^;]+/ig, '; SameSite=Lax');
+        if (!/;\s*Path=/i.test(c)) c += '; Path=/';
+        if (!/;\s*Secure/i.test(c)) c += '; Secure';
+        if (!/;\s*HttpOnly/i.test(c)) c += '; HttpOnly';
         return c;
       });
       result.multiValueHeaders = { 'Set-Cookie': cookies };
