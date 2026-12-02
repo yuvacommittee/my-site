@@ -62,10 +62,38 @@ exports.handler = async (event) => {
 
     const body = await response.text();
     const contentType = response.headers.get('content-type') || '';
-    if (!contentType.toLowerCase().includes('application/json')) {
+    const finalUrl = response.url || targetUrl.toString();
+    const location = response.headers.get('location') || '';
+    const server = response.headers.get('server') || '';
+    const isJson = contentType.toLowerCase().includes('application/json');
+
+    // Temporary diagnostics: never log secrets, cookies, request bodies, or full HTML.
+    if (!isJson) {
+      const titleMatch = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);
+      const title = titleMatch
+        ? titleMatch[1].replace(/<[^>]*>/g, '').replace(/\\s+/g, ' ').trim().slice(0, 120)
+        : '(no HTML title found)';
+      const htmlStart = body
+        .replace(/<script[\\s\\S]*?<\\/script>/gi, '[script removed]')
+        .replace(/<style[\\s\\S]*?<\\/style>/gi, '[style removed]')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\\s+/g, ' ')
+        .trim()
+        .slice(0, 180);
+
+      console.error('[MYLI_BACKEND_DIAG]', JSON.stringify({
+        upstreamStatus: response.status,
+        contentType,
+        finalUrl,
+        location,
+        server,
+        bodyLength: body.length,
+        title,
+        htmlTextPreview: htmlStart
+      }));
       return json(502, {
         ok: false,
-        message: `Private PHP API ने JSON के बजाय HTML/अमान्य response दिया (HTTP ${response.status})। BACKEND_API_URL को netlify-api.php पर जाँचें।`
+        message: `Private PHP API ने JSON के बजाय HTML/अमान्य response दिया (HTTP ${response.status})। Netlify Function Logs में [MYLI_BACKEND_DIAG] देखें।`
       });
     }
 
