@@ -1,2 +1,16 @@
 [build]
+  publish = "."
   functions = "netlify/functions"
+
+[[redirects]]
+  from = "/"
+  to = "/shop/"
+  status = 302
+  force = true
+
+[[headers]]
+  for = "/shop/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Cache-Control = "no-store"

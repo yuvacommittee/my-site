@@ -134,7 +134,7 @@ tr:nth-child(even) { background:#f9fafb; }
 <section id="authShell">
   <div id="loginPanel">
     <h1>Smart Ration Update</h1><p>Non Transaction Live</p><p>अपनी दुकान का डेटा देखने के लिए Login करें।</p>
-    <form id="loginForm"><label>FPS ID / दुकान संख्या</label><input name="fps_id" inputmode="numeric" autocomplete="username" required><label>Password</label><div class="password-wrap"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Password दिखाएँ" aria-pressed="false"><span aria-hidden="true">👁</span></button></div><label class="remember-row"><input id="rememberId" type="checkbox"> <span>Remember ID &amp; Password</span></label>
+    <form id="loginForm"><label>FPS ID / दुकान संख्या</label><input name="fps_id" inputmode="numeric" autocomplete="username" required><label>Password</label><div class="password-wrap"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Password दिखाएँ" aria-pressed="false"><span aria-hidden="true">👁</span></button></div><label class="remember-row"><input id="rememberId" type="checkbox"> <span>Remember FPS ID</span></label>
     <small class="remember-note">Use this only on your private device. Password saving is handled by your browser's password manager.</small>
     <button type="submit">Login</button></form>
     <div class="authlinks"><a id="showReset">Forgot Password?</a></div>
@@ -241,9 +241,15 @@ async function apiCall(action, payload) {
   const options = {method: payload ? 'POST' : 'GET', credentials:'same-origin', headers:{'Accept':'application/json'}};
   if (payload) { options.headers['Content-Type']='application/json'; options.headers['X-CSRF-Token']=csrfToken; options.body=JSON.stringify({...payload,csrf:csrfToken}); }
   const response = await fetch(`/.netlify/functions/backend?action=${encodeURIComponent(action)}`, options);
-  const data = await response.json();
+  const raw = await response.text();
+  let data;
+  try { data = JSON.parse(raw); }
+  catch (_) {
+    const preview = String(raw || '').replace(/\\s+/g, ' ').slice(0, 180);
+    throw new Error(`Backend ने JSON के बजाय HTML/अमान्य जवाब दिया (HTTP ${response.status}). ${preview}`);
+  }
   if (data.csrf) csrfToken=data.csrf;
-  if (!response.ok || data.ok===false) throw new Error(data.message || 'Request पूरा नहीं हुआ।');
+  if (!response.ok || data.ok===false) throw new Error(data.message || `Request पूरा नहीं हुआ (HTTP ${response.status})।`);
   return data;
 }
 async function startApp() {
@@ -296,7 +302,13 @@ async function fetchData() {
   container.innerHTML = '<div class="loading">लोड हो रहा है...</div>';
   try {
     const res = await fetch('/.netlify/functions/getShopData', {credentials:'same-origin',headers:{'Accept':'application/json'}});
-    const data = await res.json();
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch (_) {
+      const preview = String(raw || '').replace(/\\s+/g, ' ').slice(0, 180);
+      throw new Error(`Data API ने JSON के बजाय HTML/अमान्य जवाब दिया (HTTP ${res.status}). ${preview}`);
+    }
     if (!res.ok) throw new Error(data.message || `Server returned ${res.status}`);
     if (data.status === 'success') { originalSheetData=Array.isArray(data.data)?data.data:[]; renderSortedTable(); }
     else { originalSheetData=[]; container.innerHTML=`<div class="error">${escapeHtml(data.message || 'डेटा उपलब्ध नहीं है।')}</div>`; }
