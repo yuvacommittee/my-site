@@ -117,6 +117,25 @@ tr:nth-child(even) { background:#f9fafb; }
 </head>
 <body>
 
+<style>
+#authShell{max-width:460px;margin:6vh auto 24px;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 12px 36px rgba(15,23,42,.08);font-family:Arial,sans-serif}
+#authShell h1{margin:0 0 8px;color:#17356b}#authShell p{color:#64748b;line-height:1.5}#authShell label{display:block;margin:13px 0 6px;font-weight:700}#authShell input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px}#authShell button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:#17356b;color:white;font-weight:700;font-size:16px;cursor:pointer}#authShell .authlinks{display:flex;justify-content:space-between;gap:10px;margin-top:15px}#authShell a{color:#1d4ed8;cursor:pointer}#authMessage{margin-top:12px;color:#b91c1c;min-height:20px}#reportWrapper{display:none}#logoutBtn{background:#475569!important;width:auto!important;margin:0!important;padding:8px 13px!important}
+</style>
+<section id="authShell">
+  <div id="loginPanel">
+    <h1>Myli DataHub</h1><p>अपनी दुकान का डेटा देखने के लिए Login करें।</p>
+    <form id="loginForm"><label>FPS ID / दुकान संख्या</label><input name="fps_id" inputmode="numeric" autocomplete="username" required><label>Password</label><input name="password" type="password" autocomplete="current-password" required><button type="submit">Login</button></form>
+    <div class="authlinks"><a id="showReset">Forgot Password?</a></div>
+  </div>
+  <div id="resetPanel" hidden>
+    <h1>Password Reset</h1><p>Admin द्वारा दिया गया 6 अंकों का Old Password दर्ज करें।</p>
+    <form id="resetForm"><label>FPS ID / दुकान संख्या</label><input name="fps_id" inputmode="numeric" required><label>Old Password (6 अंक)</label><input name="old_password" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required><label>New Password (6 अंक)</label><input name="new_password" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required><label>Confirm New Password</label><input name="confirm_password" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required><button type="submit">Verify &amp; Reset Password</button></form>
+    <div class="authlinks"><a id="showLogin">Back to Login</a></div>
+  </div>
+  <div id="changePanel" hidden><h1>अपना Password बदलें</h1><p>पहली Login के लिए नया Password कम से कम 10 characters का होना चाहिए।</p><form id="changeForm"><label>New Password</label><input name="new_password" type="password" minlength="10" required><label>Confirm New Password</label><input name="confirm_password" type="password" minlength="10" required><button type="submit">Save Password</button></form></div>
+  <div id="authMessage" role="status" aria-live="polite"></div>
+</section>
+
 <!-- MAIN WRAPPER (जिसे PDF में कैप्चर किया जाएगा) -->
 <div id="reportWrapper">
 
@@ -151,6 +170,7 @@ tr:nth-child(even) { background:#f9fafb; }
         </div>
       </div>
       <div class="toolbar-right">
+        <button id="logoutBtn" onclick="logoutShop()">Logout</button>
         <button class="excel" onclick="downloadExcel()">Excel</button>
         <button class="pdf" onclick="downloadPDF()">PDF</button>
         <button class="print" onclick="window.print()">Print</button>
@@ -167,48 +187,79 @@ tr:nth-child(even) { background:#f9fafb; }
 
 <script>
 document.getElementById("reportTime").innerText = new Date().toLocaleString();
-
-const urlParams = new URLSearchParams(window.location.search);
-const shopId = urlParams.get('shop');
-const shopName = urlParams.get('shopName') || '--';
-const shopNumber = urlParams.get('shopNumber') || '--';
-const nikaya = urlParams.get('nikaya') || '--';
-const jila = urlParams.get('jila') || '--';
-
 let originalSheetData = [];
+let csrfToken = '';
+let shopNumber = '--';
 
-document.getElementById('shopName').textContent = `दुकानदार का नाम: ${shopName} | दुकान संख्या: ${shopNumber}`;
-document.getElementById('nikayaJila').textContent = `जिला : ${jila} ब्लॉक : ${nikaya}`;
-
-if (!shopId) {
-  document.getElementById("table-container").innerHTML = '<div class="error">Shop ID missing. Use ?shop=YOUR_SHEET_ID</div>';
-} else {
+const authMessage = document.getElementById('authMessage');
+function showAuthPanel(name) {
+  ['loginPanel','resetPanel','changePanel'].forEach(id => document.getElementById(id).hidden = id !== name);
+  authMessage.textContent = '';
+  document.getElementById('authShell').style.display = 'block';
+  document.getElementById('reportWrapper').style.display = 'none';
+}
+async function apiCall(action, payload) {
+  const options = {method: payload ? 'POST' : 'GET', credentials:'same-origin', headers:{'Accept':'application/json'}};
+  if (payload) { options.headers['Content-Type']='application/json'; options.headers['X-CSRF-Token']=csrfToken; options.body=JSON.stringify({...payload,csrf:csrfToken}); }
+  const response = await fetch(`/.netlify/functions/backend?action=${encodeURIComponent(action)}`, options);
+  const data = await response.json();
+  if (data.csrf) csrfToken=data.csrf;
+  if (!response.ok || data.ok===false) throw new Error(data.message || 'Request पूरा नहीं हुआ।');
+  return data;
+}
+async function startApp() {
+  try {
+    const state = await apiCall('me');
+    if (state.authenticated && state.shop) {
+      if (state.shop.must_change_password) { showAuthPanel('changePanel'); return; }
+      enterDashboard(state.shop);
+    } else showAuthPanel('loginPanel');
+  } catch (e) { showAuthPanel('loginPanel'); authMessage.textContent=e.message; }
+}
+function enterDashboard(shop) {
+  shopNumber=shop.fps_id || '--';
+  document.getElementById('shopName').textContent=`दुकानदार का नाम: ${shop.shop_name || '--'} | दुकान संख्या: ${shopNumber}`;
+  document.getElementById('nikayaJila').textContent=`पता: ${shop.address || '--'}${shop.server_name ? ' | Server: '+shop.server_name : ''}`;
+  document.getElementById('authShell').style.display='none';
+  document.getElementById('reportWrapper').style.display='block';
   fetchData();
 }
+document.getElementById('showReset').addEventListener('click',()=>showAuthPanel('resetPanel'));
+document.getElementById('showLogin').addEventListener('click',()=>showAuthPanel('loginPanel'));
+document.getElementById('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault(); authMessage.textContent='Login जाँचा जा रहा है...';
+  const f=new FormData(e.currentTarget);
+  try { const r=await apiCall('login',{fps_id:f.get('fps_id'),password:f.get('password')}); if(r.must_change_password){showAuthPanel('changePanel');authMessage.textContent='पहली Login है—कृपया Password बदलें।';} else {const me=await apiCall('me');enterDashboard(me.shop);} }
+  catch(err){authMessage.textContent=err.message;}
+});
+document.getElementById('resetForm').addEventListener('submit',async e=>{
+  e.preventDefault(); authMessage.textContent='Password Reset किया जा रहा है...'; const f=new FormData(e.currentTarget);
+  try {const r=await apiCall('reset',{fps_id:f.get('fps_id'),old_password:f.get('old_password'),new_password:f.get('new_password'),confirm_password:f.get('confirm_password')}); e.currentTarget.reset(); showAuthPanel('loginPanel'); authMessage.style.color='#15803d'; authMessage.textContent=r.message;}
+  catch(err){authMessage.style.color='#b91c1c';authMessage.textContent=err.message;}
+});
+document.getElementById('changeForm').addEventListener('submit',async e=>{
+  e.preventDefault(); const f=new FormData(e.currentTarget);
+  try {await apiCall('change-password',{new_password:f.get('new_password'),confirm_password:f.get('confirm_password')}); const me=await apiCall('me'); enterDashboard(me.shop);}
+  catch(err){authMessage.textContent=err.message;}
+});
+async function logoutShop(){try{await apiCall('logout',{});}catch(e){} originalSheetData=[];showAuthPanel('loginPanel');}
 
+// Shop identity and Sheet ID are resolved server-side from the authenticated PHP session.
 document.getElementById('sortBy').addEventListener('change', renderSortedTable);
 document.getElementById('viewBy').addEventListener('change', renderSortedTable);
 
 async function fetchData() {
   const container = document.getElementById("table-container");
   container.innerHTML = '<div class="loading">लोड हो रहा है...</div>';
-
   try {
-    const res = await fetch(`/.netlify/functions/getShopData?shop=${encodeURIComponent(shopId)}`);
-    if (!res.ok) throw new Error(`Server returned ${res.status}`);
+    const res = await fetch('/.netlify/functions/getShopData', {credentials:'same-origin',headers:{'Accept':'application/json'}});
     const data = await res.json();
-
-    if (data.status === 'success') {
-      originalSheetData = Array.isArray(data.data) ? data.data : [];
-      renderSortedTable();
-    } else {
-      originalSheetData = [];
-      container.innerHTML = `<div class="error">${escapeHtml(data.message || 'Unknown error')}</div>`;
-    }
-  } catch (err) {
-    container.innerHTML = `<div class="error">Network error: ${escapeHtml(err.message)}</div>`;
-  }
+    if (!res.ok) throw new Error(data.message || `Server returned ${res.status}`);
+    if (data.status === 'success') { originalSheetData=Array.isArray(data.data)?data.data:[]; renderSortedTable(); }
+    else { originalSheetData=[]; container.innerHTML=`<div class="error">${escapeHtml(data.message || 'डेटा उपलब्ध नहीं है।')}</div>`; }
+  } catch (err) { container.innerHTML=`<div class="error">${escapeHtml(err.message)}</div>`; }
 }
+startApp();
 
 function normalizeHeader(value) {
   return String(value == null ? '' : value).replace(/[\s\u200B-\u200D\uFEFF]+/g, '').trim().toLowerCase();
